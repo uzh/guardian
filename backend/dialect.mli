@@ -1,5 +1,5 @@
 (** The SQL that differs between the databases guardian supports, by
-    {!Veins.Dialect.kind}. The backend's requests render it for the dialect
+    {!type:Veins.Dialect.kind}. The backend's requests render it for the dialect
     of the connection they run on (see {!Veins.Dialect.request}), so one
     backend serves MariaDB and PostgreSQL (15+). *)
 
@@ -14,6 +14,11 @@ val uuid_select : kind -> string -> string
 (** [uuid_value kind placeholder] turns a dashed UUID parameter into the
     stored representation. *)
 val uuid_value : kind -> string -> string
+
+(** [null_safe_equal kind left right] compares [left] and [right] so that two
+    [NULL]s are equal. On PostgreSQL the parameter takes its type from the
+    other side, so it also works for a placeholder that may be [NULL]. *)
+val null_safe_equal : kind -> string -> string -> string
 
 (** [restore_on_conflict kind columns] ends an [INSERT … VALUES (…)] so that a
     row conflicting on the unique [columns] (comma separated) is restored:

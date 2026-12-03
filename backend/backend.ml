@@ -971,8 +971,8 @@ struct
                 SET mark_as_deleted = NOW()
                 WHERE actor_uuid = %{sql_value_fragment kind "$1"}
                   AND permission = $2
-                  AND (($3 IS NULL AND target_model IS NULL) OR target_model = $3)
-                  AND (($4 IS NULL AND target_uuid IS NULL) OR target_uuid = %{sql_value_fragment kind "$4"})
+                  AND %{Dialect.null_safe_equal kind "target_model" "$3"}
+                  AND %{Dialect.null_safe_equal kind "target_uuid" (sql_value_fragment kind "$4")}
               |sql}])
             |> request (Entity.ActorPermission.t -->. Caqti_type.unit)
             |> write

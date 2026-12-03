@@ -10,6 +10,12 @@ let uuid_value kind placeholder =
   Veins.Dialect.uuid_value_fragment kind placeholder
 ;;
 
+let null_safe_equal kind left right =
+  match kind with
+  | Mariadb -> [%string "%{left} <=> %{right}"]
+  | Postgresql -> [%string "%{left} IS NOT DISTINCT FROM %{right}"]
+;;
+
 let restore_on_conflict kind columns =
   match kind with
   | Mariadb ->
