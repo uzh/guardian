@@ -1,4 +1,4 @@
-(** The rights guardian's statements need (veins, see {!Veins.Need}).
+(** The rights guardian's statements need (veins, see [Veins.Need]).
 
     Guardian's functions state them in their types: e.g. [validate] takes a
     context whose role grants [`Read], [ActorRole.upsert] one granting

@@ -85,6 +85,8 @@
   (veins
    (>= 0.3.1))
   (yojson
-   (>= 2.0.2))))
+   (and
+    :with-test
+    (>= 2.0.2)))))
 
 (implicit_transitive_deps false)

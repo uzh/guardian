@@ -1,6 +1,6 @@
 (** The SQL that differs between the databases guardian supports, by
-    {!type:Veins.Dialect.kind}. The backend's requests render it for the dialect
-    of the connection they run on (see {!Veins.Dialect.request}), so one
+    [Veins.Dialect.kind]. The backend's requests render it for the dialect
+    of the connection they run on (see [Veins.Dialect.request]), so one
     backend serves MariaDB and PostgreSQL (15+). *)
 
 type kind = Veins.Dialect.kind =

@@ -17,7 +17,7 @@
 module type Core = sig
   (** The caller's context. The first parameter is the caller's, e.g. a
       phantom type telling transactions apart; the second is the type of the
-      rights the context's role grants (see {!Veins.Ctx.t}). *)
+      rights the context's role grants (see [Veins.Ctx.t]). *)
   type (_, _) ctx
 
   (** The first parameter of {!default_ctx}'s type. *)
