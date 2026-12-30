@@ -6,6 +6,9 @@
  (libraries
   alcotest
   alcotest-lwt
+  caqti
+  caqti.classic
+  caqti-lwt
   containers
   guardian
   guardian.backend
