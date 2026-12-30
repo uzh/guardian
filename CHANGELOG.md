@@ -4,6 +4,16 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ## [unreleased](https://github.com/uzh/guardian/tree/HEAD)
 
+### Fixed
+
+- `Target.promote` invalidates cached validations: `any_id` validations kept granting access through the target's
+  previous model
+- `ActorRole.find_actors_by_role` with several `exclude` entries excludes actors having any of them, instead of nobody.
+  Mixing roles with and without target no longer binds the parameters in the wrong order
+- `ActorPermission.find_all_of_entity` no longer returns deleted permissions and includes permissions on the whole model
+- Cached validations no longer query the database: the queries were started before the cache was checked
+- `ActorRole.permissions_of_actor` skips permissions on deleted targets instead of raising a decoding error
+
 ## [0.5.0](https://github.com/uzh/guardian/tree/0.4.0) - 2026-07-14
 
 ### Added

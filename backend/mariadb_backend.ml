@@ -476,7 +476,7 @@ struct
             std_filter_sql
             (CCOption.map_or
                ~default:""
-               (Format.asprintf "AND %s")
+               (Format.asprintf "AND (%s)")
                where_additions)
         ;;
 
@@ -568,7 +568,6 @@ struct
           let create_exclude
                 ?(field = "roles.actor_uuid")
                 ?(dynparam = Guardian.Utils.Dynparam.empty)
-                ?(with_uuid = false)
                 exclude
             =
             let open Guardian.Utils.Dynparam in
@@ -579,12 +578,8 @@ struct
                 CCList.fold_left
                   (fun (args, dyn) (role, target_uuid) ->
                      match target_uuid with
-                     | None when with_uuid ->
-                       ( "(exclude.role = ? AND exclude.target_uuid IS NULL)"
-                         :: args
-                       , dyn |> add Model.role role )
                      | None ->
-                       ( "exclude.role = ? AND exclude.target_uuid IS NULL"
+                       ( "(exclude.role = ? AND exclude.target_uuid IS NULL)"
                          :: args
                        , dyn |> add Model.role role )
                      | Some uuid ->
@@ -611,7 +606,8 @@ struct
                     WHERE %s)
                   |sql}
                   field
-                  (CCString.concat "\nAND " arguments) ))
+                  (* in the order their parameters were added *)
+                  (CCList.rev arguments |> CCString.concat "\nOR ") ))
           ;;
 
           let find_actors_by_role_request ?(exclude_sql = "") params =
@@ -648,7 +644,7 @@ struct
                 empty |> add Entity.Uuid.Target.t uuid |> add Model.role role
               in
               let Pack (pt, pv), exclude_sql =
-                create_exclude ~field ~dynparam ~with_uuid:true exclude
+                create_exclude ~field ~dynparam exclude
               in
               Database.collect
                 ?ctx
@@ -708,6 +704,7 @@ struct
                 WHERE
                   actor_permissions.actor_uuid = %{Uuid.sql_value_fragment "$1"}
                   AND actor_permissions.mark_as_deleted IS NULL
+                  AND COALESCE (actor_permissions.target_model, targets.model) IS NOT NULL
               |sql}]
             |> Uuid.Actor.t ->* PermissionOnTarget.t
           ;;
@@ -863,22 +860,19 @@ struct
           let find_all ?ctx = Database.collect ?ctx find_all_request
 
           let find_all_of_uuid_request =
-            let joins =
-              {sql|JOIN guardian_targets AS targets ON targets.uuid = actor_permissions.target_uuid|sql}
-            in
             let where_additions =
               [%string
                 {sql|actor_permissions.target_uuid = %{Entity.Uuid.sql_value_fragment "$1"}
                   OR actor_permissions.target_model = (SELECT targets.model FROM guardian_targets AS targets WHERE targets.uuid = %{Entity.Uuid.sql_value_fragment "$1"})
                 |sql}]
             in
-            combine_sql ~joins ~where_additions select_sql
+            combine_sql ~where_additions select_sql
             |> Entity.(Uuid.Target.t ->* ActorPermission.t)
           ;;
 
           let find_all_of_model_request =
             let joins =
-              {sql|JOIN guardian_targets AS targets ON targets.uuid = actor_permissions.target_uuid|sql}
+              {sql|LEFT JOIN guardian_targets AS targets ON targets.uuid = actor_permissions.target_uuid|sql}
             in
             let where_additions =
               {sql|actor_permissions.target_model = $1
@@ -1085,6 +1079,9 @@ struct
 
           let promote ?ctx uuid model =
             let () = ModelCache.invalidate ctx uuid in
+            (* [any_id] validations depend on the models of all targets the
+               actor has permissions on, so any actor may be affected. *)
+            let () = DBCache.clear () in
             Database.exec ?ctx promote_request (uuid, model)
           ;;
         end
@@ -1204,8 +1201,8 @@ struct
           let open Lwt.Infix in
           let* model =
             model
-            |> CCOption.map_or
-                 ~default:(Target.find_model ?ctx target_uuid)
+            |> CCOption.map_lazy
+                 (fun () -> Target.find_model ?ctx target_uuid)
                  Lwt.return_ok
           in
           let validate_request =
@@ -1354,7 +1351,7 @@ struct
                 target)
           in
           (* [run_and_cache cache_model query] checks the cache keyed by
-             [cache_model], runs [query] on a miss, then stores the result
+             [cache_model], calls [query] only on a miss, then stores the result
              under the same key.  Callers must pass the fully-resolved model
              so the key is stable and concrete.  The key is snapshotted once,
              before running [query], so an invalidation that races the query
@@ -1374,7 +1371,7 @@ struct
               log_result granted;
               Lwt.return granted
             | None ->
-              query
+              query ()
               >|= fun result ->
               let granted = CCResult.is_ok result in
               log_result granted;
@@ -1383,18 +1380,19 @@ struct
           in
           match any_id, target_uuid, model with
           | _, None, None ->
-            run_and_cache
-              None
-              (Lwt.return_error
-                 "At least a target uuid or model has to be specified!")
+            run_and_cache None (fun () ->
+              Lwt.return_error
+                "At least a target uuid or model has to be specified!")
           | true, Some target_uuid, None ->
             Logs.warn ~src (fun m ->
               m
                 "Validation with 'any_id' set on a 'uuid' doesn't make sense. \
                  Validating uuid.");
-            run_and_cache None (validate_uuid ?ctx permission target_uuid uuid)
+            run_and_cache None (fun () ->
+              validate_uuid ?ctx permission target_uuid uuid)
           | true, _, Some mdl ->
-            run_and_cache model (validate_any_of_model ?ctx permission mdl uuid)
+            run_and_cache model (fun () ->
+              validate_any_of_model ?ctx permission mdl uuid)
           | false, Some target_uuid, None ->
             (* Resolve the model up front so both the DB query and the cache
                key use the concrete model, preventing stale model=None entries
@@ -1417,20 +1415,19 @@ struct
                log_result granted;
                Lwt.return granted
              | Ok resolved_model ->
-               run_and_cache
-                 (Some resolved_model)
-                 (validate_uuid
-                    ?ctx
-                    ~model:resolved_model
-                    permission
-                    target_uuid
-                    uuid))
+               run_and_cache (Some resolved_model) (fun () ->
+                 validate_uuid
+                   ?ctx
+                   ~model:resolved_model
+                   permission
+                   target_uuid
+                   uuid))
           | false, Some target_uuid, Some mdl ->
-            run_and_cache
-              model
-              (validate_uuid ?ctx ~model:mdl permission target_uuid uuid)
+            run_and_cache model (fun () ->
+              validate_uuid ?ctx ~model:mdl permission target_uuid uuid)
           | false, None, Some mdl ->
-            run_and_cache model (validate_model ?ctx permission mdl uuid)
+            run_and_cache model (fun () ->
+              validate_model ?ctx permission mdl uuid)
         ;;
       end
 
