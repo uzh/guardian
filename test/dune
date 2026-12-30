@@ -3,11 +3,14 @@
  (libraries
   alcotest
   alcotest-lwt
+  caqti
+  caqti.classic
   containers
   guardian
   guardian.backend
   fmt
   logs
+  lwt
   result
   sexplib0
   uri)
@@ -31,6 +34,7 @@
   main.ml
   notes.ml
   post.ml
+  regression_tests.ml
   role.ml
   user.ml)
  (action

@@ -1420,17 +1420,20 @@ let () =
     ;;
   end
   in
-  let module Database = Make (MariaConfig) in
+  let module Database = Regression_tests.Counting (Make (MariaConfig)) in
   let module Maria =
     Guardian_backend.MariaDb.Make (Role.Actor) (Role.Role) (Role.Target)
       (Database)
   in
+  let module Regressions = Regression_tests.Make (Database) (Maria) in
   Lwt_main.run
   @@
   let () = Database.initialize () in
   let%lwt () = Maria.delete ~ctx () in
   let%lwt () = Maria.migrate ~ctx () in
   let%lwt () = Maria.clean ~ctx () in
-  role_model_tests @ make_test_cases ~ctx (module Maria) "MariadDB Backend"
+  role_model_tests
+  @ make_test_cases ~ctx (module Maria) "MariadDB Backend"
+  @ Regressions.cases ~ctx ()
   |> Alcotest_lwt.run "Authorization"
 ;;
