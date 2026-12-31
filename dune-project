@@ -83,7 +83,7 @@
   (uuidm
    (>= 0.9.9))
   (veins
-   (>= 0.3.1))
+   (>= 0.4.0))
   (yojson
    (and
     :with-test
